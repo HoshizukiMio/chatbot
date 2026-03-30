@@ -28,6 +28,7 @@ import { useLocalStorage, useWindowSize } from "usehooks-ts";
 import {
   ModelSelector,
   ModelSelectorContent,
+  ModelSelectorEmpty,
   ModelSelectorGroup,
   ModelSelectorInput,
   ModelSelectorItem,
@@ -644,12 +645,24 @@ function PureModelSelectorCompact({
     modelsData?.capabilities ?? modelsData;
   const dynamicModels: ChatModel[] | undefined = modelsData?.models;
   const activeModels = dynamicModels ?? chatModels;
-
   const selectedModel =
     activeModels.find((m: ChatModel) => m.id === selectedModelId) ??
     activeModels.find((m: ChatModel) => m.id === DEFAULT_CHAT_MODEL) ??
     activeModels[0];
-  const [provider] = selectedModel.id.split("/");
+
+  useEffect(() => {
+    if (!activeModels.length) {
+      return;
+    }
+
+    if (!activeModels.some((model) => model.id === selectedModelId)) {
+      const fallbackModelId = activeModels[0].id;
+      onModelChange?.(fallbackModelId);
+      setCookie("chat-model", fallbackModelId);
+    }
+  }, [activeModels, onModelChange, selectedModelId]);
+
+  const provider = selectedModel?.provider ?? "openai";
 
   return (
     <ModelSelector onOpenChange={setOpen} open={open}>
@@ -657,39 +670,47 @@ function PureModelSelectorCompact({
         <Button
           className="h-7 max-w-[200px] justify-between gap-1.5 rounded-lg px-2 text-[12px] text-muted-foreground transition-colors hover:text-foreground"
           data-testid="model-selector"
+          disabled={!selectedModel}
           variant="ghost"
         >
           {provider && <ModelSelectorLogo provider={provider} />}
-          <ModelSelectorName>{selectedModel.name}</ModelSelectorName>
+          <ModelSelectorName>
+            {selectedModel?.name ?? "No model configured"}
+          </ModelSelectorName>
         </Button>
       </ModelSelectorTrigger>
       <ModelSelectorContent>
         <ModelSelectorInput placeholder="Search models..." />
         <ModelSelectorList>
+          {!activeModels.length && (
+            <ModelSelectorEmpty>No configured models.</ModelSelectorEmpty>
+          )}
           {(() => {
-            const curatedIds = new Set(chatModels.map((m) => m.id));
             const allModels = dynamicModels
-              ? [
-                  ...chatModels,
-                  ...dynamicModels.filter((m) => !curatedIds.has(m.id)),
-                ]
-              : chatModels;
+              ? dynamicModels
+              : chatModels.map((model) => ({ ...model, source: "curated" as const }));
 
-            const grouped: Record<
-              string,
-              { model: ChatModel; curated: boolean }[]
-            > = {};
+            const grouped: Record<string, ChatModel[]> = {};
             for (const model of allModels) {
-              const key = curatedIds.has(model.id)
-                ? "_available"
-                : model.provider;
+              const key =
+                model.source === "user"
+                  ? "_user"
+                  : model.source === "gateway"
+                    ? model.provider
+                    : "_available";
               if (!grouped[key]) {
                 grouped[key] = [];
               }
-              grouped[key].push({ model, curated: curatedIds.has(model.id) });
+              grouped[key].push(model);
             }
 
             const sortedKeys = Object.keys(grouped).sort((a, b) => {
+              if (a === "_user") {
+                return -1;
+              }
+              if (b === "_user") {
+                return 1;
+              }
               if (a === "_available") {
                 return -1;
               }
@@ -727,25 +748,28 @@ function PureModelSelectorCompact({
             return sortedKeys.map((key) => (
               <ModelSelectorGroup
                 heading={
-                  key === "_available"
-                    ? "Available"
+                  key === "_user"
+                    ? "My Providers"
+                    : key === "_available"
+                      ? "Available"
                     : (providerNames[key] ?? key)
                 }
                 key={key}
               >
-                {grouped[key].map(({ model, curated }) => {
-                  const logoProvider = model.id.split("/")[0];
+                {grouped[key].map((model) => {
+                  const logoProvider = model.provider;
+                  const selectable = model.source !== "gateway";
                   return (
                     <ModelSelectorItem
                       className={cn(
                         "flex w-full",
-                        model.id === selectedModel.id &&
+                        model.id === selectedModel?.id &&
                           "border-b border-dashed border-foreground/50",
-                        !curated && "opacity-40 cursor-default"
+                        !selectable && "opacity-40 cursor-default"
                       )}
                       key={model.id}
                       onSelect={() => {
-                        if (!curated) {
+                        if (!selectable) {
                           return;
                         }
                         onModelChange?.(model.id);
@@ -773,7 +797,7 @@ function PureModelSelectorCompact({
                         {capabilities?.[model.id]?.reasoning && (
                           <BrainIcon className="size-3.5" />
                         )}
-                        {!curated && (
+                        {!selectable && (
                           <LockIcon className="size-3 text-muted-foreground/50" />
                         )}
                       </div>

@@ -10,6 +10,7 @@ export type Surface =
   | "chat"
   | "auth"
   | "api"
+  | "models"
   | "stream"
   | "database"
   | "history"
@@ -26,6 +27,7 @@ export const visibilityBySurface: Record<Surface, ErrorVisibility> = {
   database: "log",
   chat: "response",
   auth: "response",
+  models: "response",
   stream: "response",
   api: "response",
   history: "response",
@@ -86,6 +88,13 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
 
     case "bad_request:activate_gateway":
       return "AI Gateway requires a valid credit card on file to service requests. Please visit https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%3Fmodal%3Dadd-credit-card to add a card and unlock your free credits.";
+
+    case "bad_request:models":
+      return "No models are configured yet. Add an API provider in API Settings and try again.";
+    case "not_found:models":
+      return "The requested model configuration was not found.";
+    case "unauthorized:models":
+      return "You need to sign in before configuring or using custom models.";
 
     case "unauthorized:auth":
       return "You need to sign in before continuing.";

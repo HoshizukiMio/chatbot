@@ -25,6 +25,27 @@ export const user = pgTable("User", {
 
 export type User = InferSelectModel<typeof user>;
 
+export const userModelConfig = pgTable("UserModelConfig", {
+  id: uuid("id").primaryKey().notNull().defaultRandom(),
+  userId: uuid("userId")
+    .notNull()
+    .references(() => user.id),
+  provider: varchar("provider", { length: 64 }).notNull(),
+  name: text("name").notNull(),
+  baseUrl: text("baseUrl").notNull(),
+  modelId: text("modelId").notNull(),
+  apiKey: text("apiKey").notNull(),
+  description: text("description"),
+  supportsTools: boolean("supportsTools").notNull().default(true),
+  supportsVision: boolean("supportsVision").notNull().default(false),
+  supportsReasoning: boolean("supportsReasoning").notNull().default(false),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+});
+
+export type UserModelConfig = InferSelectModel<typeof userModelConfig>;
+
 export const chat = pgTable("Chat", {
   id: uuid("id").primaryKey().notNull().defaultRandom(),
   createdAt: timestamp("createdAt").notNull(),

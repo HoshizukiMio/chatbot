@@ -19,6 +19,7 @@ export type ChatModel = {
   name: string;
   provider: string;
   description: string;
+  source?: "curated" | "user" | "gateway";
   gatewayOrder?: string[];
   reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high";
 };

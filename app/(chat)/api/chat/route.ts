@@ -12,14 +12,9 @@ import { after } from "next/server";
 import { createResumableStreamContext } from "resumable-stream";
 import { auth, type UserType } from "@/app/(auth)/auth";
 import { entitlementsByUserType } from "@/lib/ai/entitlements";
-import {
-  allowedModelIds,
-  chatModels,
-  DEFAULT_CHAT_MODEL,
-  getCapabilities,
-} from "@/lib/ai/models";
+import { chatModels } from "@/lib/ai/models";
 import { type RequestHints, systemPrompt } from "@/lib/ai/prompts";
-import { getLanguageModel } from "@/lib/ai/providers";
+import { resolveLanguageModel } from "@/lib/ai/providers";
 import { createDocument } from "@/lib/ai/tools/create-document";
 import { editDocument } from "@/lib/ai/tools/edit-document";
 import { getWeather } from "@/lib/ai/tools/get-weather";
@@ -80,10 +75,6 @@ export async function POST(request: Request) {
       return new ChatbotError("unauthorized:chat").toResponse();
     }
 
-    const chatModel = allowedModelIds.has(selectedChatModel)
-      ? selectedChatModel
-      : DEFAULT_CHAT_MODEL;
-
     await checkIpRateLimit(ipAddress(request));
 
     const userType: UserType = session.user.type;
@@ -115,7 +106,6 @@ export async function POST(request: Request) {
         title: "New chat",
         visibility: selectedVisibilityType,
       });
-      titlePromise = generateTitleFromUserMessage({ message });
     }
 
     let uiMessages: ChatMessage[];
@@ -180,11 +170,22 @@ export async function POST(request: Request) {
       });
     }
 
-    const modelConfig = chatModels.find((m) => m.id === chatModel);
-    const modelCapabilities = await getCapabilities();
-    const capabilities = modelCapabilities[chatModel];
+    const selectedModel = await resolveLanguageModel(
+      selectedChatModel,
+      session.user.id
+    );
+    const modelConfig = chatModels.find((m) => m.id === selectedModel.modelId);
+    const capabilities = selectedModel.capabilities;
     const isReasoningModel = capabilities?.reasoning === true;
     const supportsTools = capabilities?.tools === true;
+
+    if (message?.role === "user" && titlePromise === null) {
+      titlePromise = generateTitleFromUserMessage({
+        message,
+        modelId: selectedModel.modelId,
+        userId: session.user.id,
+      });
+    }
 
     const modelMessages = await convertToModelMessages(uiMessages);
 
@@ -192,7 +193,7 @@ export async function POST(request: Request) {
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
       execute: async ({ writer: dataStream }) => {
         const result = streamText({
-          model: getLanguageModel(chatModel),
+          model: selectedModel.model,
           system: systemPrompt({ requestHints, supportsTools }),
           messages: modelMessages,
           stopWhen: stepCountIs(5),
@@ -207,10 +208,12 @@ export async function POST(request: Request) {
                   "requestSuggestions",
                 ],
           providerOptions: {
-            ...(modelConfig?.gatewayOrder && {
+            ...(selectedModel.source === "curated" &&
+              modelConfig?.gatewayOrder && {
               gateway: { order: modelConfig.gatewayOrder },
             }),
-            ...(modelConfig?.reasoningEffort && {
+            ...(selectedModel.source === "curated" &&
+              modelConfig?.reasoningEffort && {
               openai: { reasoningEffort: modelConfig.reasoningEffort },
             }),
           },
@@ -219,18 +222,18 @@ export async function POST(request: Request) {
             createDocument: createDocument({
               session,
               dataStream,
-              modelId: chatModel,
+              modelId: selectedModel.modelId,
             }),
             editDocument: editDocument({ dataStream, session }),
             updateDocument: updateDocument({
               session,
               dataStream,
-              modelId: chatModel,
+              modelId: selectedModel.modelId,
             }),
             requestSuggestions: requestSuggestions({
               session,
               dataStream,
-              modelId: chatModel,
+              modelId: selectedModel.modelId,
             }),
           },
           experimental_telemetry: {

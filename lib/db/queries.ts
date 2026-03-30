@@ -28,7 +28,9 @@ import {
   stream,
   suggestion,
   type User,
+  type UserModelConfig,
   user,
+  userModelConfig,
   vote,
 } from "./schema";
 import { generateHashedPassword } from "./utils";
@@ -70,6 +72,150 @@ export async function createGuestUser() {
     throw new ChatbotError(
       "bad_request:database",
       "Failed to create guest user"
+    );
+  }
+}
+
+export async function getUserModelConfigsByUserId({
+  userId,
+}: {
+  userId: string;
+}) {
+  try {
+    return await db
+      .select()
+      .from(userModelConfig)
+      .where(eq(userModelConfig.userId, userId))
+      .orderBy(desc(userModelConfig.updatedAt));
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to get user model configs by user id"
+    );
+  }
+}
+
+export async function getEnabledUserModelConfigsByUserId({
+  userId,
+}: {
+  userId: string;
+}) {
+  try {
+    return await db
+      .select()
+      .from(userModelConfig)
+      .where(
+        and(
+          eq(userModelConfig.userId, userId),
+          eq(userModelConfig.enabled, true)
+        )
+      )
+      .orderBy(desc(userModelConfig.updatedAt));
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to get enabled user model configs by user id"
+    );
+  }
+}
+
+export async function getUserModelConfigById({
+  id,
+  userId,
+}: {
+  id: string;
+  userId: string;
+}) {
+  try {
+    const [config] = await db
+      .select()
+      .from(userModelConfig)
+      .where(
+        and(eq(userModelConfig.id, id), eq(userModelConfig.userId, userId))
+      )
+      .limit(1);
+
+    return config ?? null;
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to get user model config by id"
+    );
+  }
+}
+
+export async function createUserModelConfig(
+  values: Omit<UserModelConfig, "id" | "createdAt" | "updatedAt">
+) {
+  try {
+    const [created] = await db
+      .insert(userModelConfig)
+      .values({
+        ...values,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+
+    return created;
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to create user model config"
+    );
+  }
+}
+
+export async function updateUserModelConfigById({
+  id,
+  userId,
+  values,
+}: {
+  id: string;
+  userId: string;
+  values: Partial<Omit<UserModelConfig, "id" | "userId" | "createdAt">>;
+}) {
+  try {
+    const [updated] = await db
+      .update(userModelConfig)
+      .set({
+        ...values,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(userModelConfig.id, id), eq(userModelConfig.userId, userId))
+      )
+      .returning();
+
+    return updated ?? null;
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to update user model config by id"
+    );
+  }
+}
+
+export async function deleteUserModelConfigById({
+  id,
+  userId,
+}: {
+  id: string;
+  userId: string;
+}) {
+  try {
+    const [deleted] = await db
+      .delete(userModelConfig)
+      .where(
+        and(eq(userModelConfig.id, id), eq(userModelConfig.userId, userId))
+      )
+      .returning();
+
+    return deleted ?? null;
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to delete user model config by id"
     );
   }
 }
